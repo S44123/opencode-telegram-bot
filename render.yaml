@@ -1,0 +1,27 @@
+services:
+  - type: worker
+    name: opencode-telegram-bot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    disk:
+      name: opencode-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ALLOWED_TELEGRAM_IDS
+        sync: false
+      - key: OPENCODE_PASSWORD
+        sync: false
+      - key: OPENCODE_API_KEY
+        sync: false
+      - key: OPENCODE_URL
+        value: http://127.0.0.1:4096
+      - key: OPENCODE_DIRECTORY
+        value: /workspace
+      - key: DATA_DIR
+        value: /var/data
+      - key: STATE_FILE
+        value: /var/data/state.json
