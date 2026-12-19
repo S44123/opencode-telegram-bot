@@ -59,6 +59,40 @@ function modelKey(model: { providerID: string; id: string }): string {
   return `${model.providerID}/${model.id}`
 }
 
+/** Preferred free models, in order, used when no free preference is saved. */
+const FREE_MODEL_PRIORITY = [
+  "big-pickle",
+  "deepseek-v4.1-flash-free",
+  "muse-ember-1.1-free",
+  "flint-v1.1-free",
+  "hy4-flash-free",
+  "mimo-v2.6-flash-free",
+  "iceman-free",
+  "nemotron-3.5-lightning-free",
+  "nemotron-3.5-super-vl-free",
+  "subq-savant-1.4-free",
+]
+
+function isFreeModelRef(ref: { id: string }): boolean {
+  const id = ref.id.toLowerCase()
+  return id.includes("free") || id === "big-pickle"
+}
+
+function isFreeModel(model: ModelInfo): boolean {
+  if (isFreeModelRef(model)) return true
+  const costs = Array.isArray(model.cost) ? model.cost : []
+  return (
+    costs.length > 0 &&
+    costs.every(
+      (c) =>
+        Number(c.input) === 0 &&
+        Number(c.output) === 0 &&
+        Number(c.cache?.read ?? 0) === 0 &&
+        Number(c.cache?.write ?? 0) === 0,
+    )
+  )
+}
+
 type TerminalOutcome = "succeeded" | "failed" | "interrupted"
 type PermissionDecision = "once" | "always" | "reject"
 
@@ -767,11 +801,17 @@ export class TelegramRelay {
       location: { directory: this.config.directory },
       title,
     }
-    const hasPrefs = Boolean(prefs.model || prefs.agent)
+    let modelPref = prefs.model && isFreeModelRef(prefs.model) ? prefs.model : undefined
+    if (prefs.model && !modelPref) {
+      console.warn(`[relay] ignoring non-free saved model preference for chat ${chatId}`)
+      this.state.setModelPref(chatId, undefined)
+    }
+    if (!modelPref) modelPref = await this.resolveFreeModel()
+    const hasPrefs = Boolean(modelPref || prefs.agent)
     const withPrefs: SessionCreateInput = {
       ...base,
       ...(prefs.agent ? { agent: prefs.agent } : {}),
-      ...(prefs.model ? { model: { id: prefs.model.id, providerID: prefs.model.providerID } } : {}),
+      ...(modelPref ? { model: { id: modelPref.id, providerID: modelPref.providerID } } : {}),
     }
     try {
       const created = await this.client.session.create(hasPrefs ? withPrefs : base)
@@ -1547,12 +1587,23 @@ export class TelegramRelay {
         )
         return
       }
+      let targetId = def.id
+      let targetProviderID = def.providerID
+      let targetName = def.name
+      if (!isFreeModel(def)) {
+        const freeRef = await this.resolveFreeModel()
+        if (freeRef) {
+          targetId = freeRef.id
+          targetProviderID = freeRef.providerID
+          targetName = freeRef.id
+        }
+      }
       await this.client.session.switchModel({
         sessionID: sessionId,
-        model: { id: def.id, providerID: def.providerID },
+        model: { id: targetId, providerID: targetProviderID },
       })
       await ctx.reply(
-        `✅ تمت العودة إلى النموذج الافتراضي: <code>${escapeHtml(modelKey(def))}</code> — ${escapeHtml(def.name)}.`,
+        `✅ تمت العودة إلى النموذج الافتراضي: <code>${escapeHtml(`${targetProviderID}/${targetId}`)}</code> — ${escapeHtml(targetName)}.`,
         HTML_OPTS,
       )
     } catch (err) {
@@ -1731,7 +1782,27 @@ export class TelegramRelay {
       seen.add(key)
       models.push(model)
     }
-    return models.sort((a, b) => modelKey(a).localeCompare(modelKey(b)))
+    const freeModels = models.filter(isFreeModel)
+    if (freeModels.length === 0) {
+      console.warn("[relay] no free models reported by server; falling back to all enabled models")
+    }
+    const usable = freeModels.length > 0 ? freeModels : models
+    return usable.sort((a, b) => modelKey(a).localeCompare(modelKey(b)))
+  }
+
+  private async resolveFreeModel(): Promise<ModelPreference | undefined> {
+    try {
+      const models = (await this.getEnabledModels()).filter(isFreeModel)
+      if (models.length === 0) return undefined
+      for (const id of FREE_MODEL_PRIORITY) {
+        const match = models.find((m) => m.id.toLowerCase() === id)
+        if (match) return { id: match.id, providerID: match.providerID }
+      }
+      const first = models[0]
+      return first ? { id: first.id, providerID: first.providerID } : undefined
+    } catch {
+      return undefined
+    }
   }
 
   private async getVisibleAgents(): Promise<AgentInfo[]> {

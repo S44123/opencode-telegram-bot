@@ -18,6 +18,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+COPY deploy/opencode.json /var/data/.config/opencode/opencode.json
 RUN chmod +x ./deploy/start.sh
 
 CMD ["./deploy/start.sh"]
