@@ -73,24 +73,17 @@ const FREE_MODEL_PRIORITY = [
   "subq-savant-1.4-free",
 ]
 
-function isFreeModelRef(ref: { id: string }): boolean {
+function isFreeModelRef(ref: { providerID?: string; id: string }): boolean {
+  const provider = (ref.providerID ?? "").toLowerCase()
+  if (provider === "opencode-go" || provider.endsWith("-go")) return false
   const id = ref.id.toLowerCase()
   return id.includes("free") || id === "big-pickle"
 }
 
 function isFreeModel(model: ModelInfo): boolean {
-  if (isFreeModelRef(model)) return true
-  const costs = Array.isArray(model.cost) ? model.cost : []
-  return (
-    costs.length > 0 &&
-    costs.every(
-      (c) =>
-        Number(c.input) === 0 &&
-        Number(c.output) === 0 &&
-        Number(c.cache?.read ?? 0) === 0 &&
-        Number(c.cache?.write ?? 0) === 0,
-    )
-  )
+  // NOTE: Go subscription models report $0 per-token cost, so cost alone is
+  // not a free signal. Only explicitly-free model ids count as free.
+  return isFreeModelRef(model)
 }
 
 type TerminalOutcome = "succeeded" | "failed" | "interrupted"
