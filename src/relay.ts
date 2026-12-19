@@ -1503,7 +1503,7 @@ export class TelegramRelay {
 
     if (!query) {
       if (models.length === 0) {
-        await ctx.reply("⚠️ لا توجد نماذج دردشة مفعّلة على خادم OpenCode حاليًا.")
+        await ctx.reply("⚠️ لا توجد نماذج مجانية مفعّلة على خادم OpenCode حاليًا. فعّل موديلًا مجانيًا من Console، أو بدّل المفتاح لمفتاح Workspace فيه موديلات مجانية مفعّلة.")
         return
       }
       const shown = models.slice(0, 30)
@@ -1528,7 +1528,7 @@ export class TelegramRelay {
     }
 
     if (models.length === 0) {
-      await ctx.reply("⚠️ لا توجد نماذج مفعّلة للاختيار من بينها.")
+      await ctx.reply("⚠️ لا توجد نماذج مجانية للاختيار من بينها.")
       return
     }
     const q = query.toLowerCase()
@@ -1784,10 +1784,9 @@ export class TelegramRelay {
     }
     const freeModels = models.filter(isFreeModel)
     if (freeModels.length === 0) {
-      console.warn("[relay] no free models reported by server; falling back to all enabled models")
+      console.warn("[relay] no free models reported by server")
     }
-    const usable = freeModels.length > 0 ? freeModels : models
-    return usable.sort((a, b) => modelKey(a).localeCompare(modelKey(b)))
+    return freeModels.sort((a, b) => modelKey(a).localeCompare(modelKey(b)))
   }
 
   private async resolveFreeModel(): Promise<ModelPreference | undefined> {
